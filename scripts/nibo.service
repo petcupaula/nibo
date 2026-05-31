@@ -1,0 +1,17 @@
+[Unit]
+Description=Nibo Empathic Robot Head
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paula
+WorkingDirectory=/home/paula/nibo
+Environment=DISPLAY=:0
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+ExecStart=/home/paula/nibo/venv/bin/python main.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

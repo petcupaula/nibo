@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Nibo
+Comment=Empathic Robot Companion
+Exec=/home/paula/nibo/scripts/start_nibo.sh
+Icon=/home/paula/nibo/scripts/nibo_icon.png
+Terminal=false
+Type=Application
+Categories=Utility;

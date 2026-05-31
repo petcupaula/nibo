@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionEnd": [
+      {
+        "type": "prompt",
+        "prompt": "This session involved work on the Nibo robot head project. Review what was accomplished and determine if the developer notes at `.cursor/rules/NIBO_DEVELOPER_NOTES.md` should be updated.\n\nConsider adding:\n- New architecture decisions or technology choices\n- Implementation details that were tricky or non-obvious\n- Bug fixes and their root causes\n- New features or components added\n- Changes to deployment or configuration\n- Known issues discovered\n\nIf significant changes were made, update the developer notes file. If only minor tweaks were made, no update is needed.\n\nSession context: $ARGUMENTS",
+        "timeout": 30
+      }
+    ]
+  }
+}
