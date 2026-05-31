@@ -1,5 +1,6 @@
 """
 ElevenLabs Text-to-Speech with dynamic voice modulation.
+Supports audio tags for emotional expression (Eleven v3).
 """
 import asyncio
 import io
@@ -15,10 +16,28 @@ from state.states import RobotState, get_state_config
 logger = logging.getLogger("nibo.conversation.tts")
 
 
+# Audio tags to prepend based on robot state (Eleven v3 feature)
+STATE_AUDIO_TAGS = {
+    RobotState.LISTENING: "",  # Neutral, no tag
+    RobotState.CURIOUS: "[curious]",
+    RobotState.CONCERNED: "[sympathetic]",
+    RobotState.SUPPORTIVE: "[warm]",
+    RobotState.HELPER: "[helpful]",
+    RobotState.FRUSTRATION_SUPPORT: "[calm]",
+    RobotState.SKEPTICAL_USER: "[thoughtful]",
+    RobotState.CELEBRATING: "[excited]",
+    RobotState.PROTECTIVE: "[gentle]",
+    RobotState.CONTENT: "[happy]",
+    RobotState.THINKING: "",
+    RobotState.RESTING: "",
+}
+
+
 class ElevenLabsTTS:
     """
     ElevenLabs TTS client with dynamic voice parameter control.
     Adjusts stability, similarity, style, and speed based on robot state.
+    Uses audio tags for emotional expression with Eleven v3.
     """
 
     def __init__(self, api_key: str, voice_id: str):
@@ -32,9 +51,13 @@ class ElevenLabsTTS:
         self.similarity_boost = 0.75
         self.style = 0.3
         self.speed = 1.0
+        
+        # Current state for audio tags
+        self.current_state = RobotState.LISTENING
 
     def set_state(self, state: RobotState):
         """Update voice parameters based on robot state."""
+        self.current_state = state
         state_config = get_state_config(state)
         voice_config = state_config.voice
         
@@ -63,6 +86,13 @@ class ElevenLabsTTS:
         if rapport > 70:
             self.stability = max(0.3, self.stability - 0.1)
 
+    def _prepare_text(self, text: str) -> str:
+        """Prepare text with audio tags based on current state."""
+        audio_tag = STATE_AUDIO_TAGS.get(self.current_state, "")
+        if audio_tag:
+            return f"{audio_tag} {text}"
+        return text
+
     async def synthesize(self, text: str) -> Optional[bytes]:
         """
         Synthesize speech from text.
@@ -73,6 +103,9 @@ class ElevenLabsTTS:
         if not text.strip():
             return None
         
+        # Add audio tag based on state
+        prepared_text = self._prepare_text(text)
+        
         try:
             response = await self.client.post(
                 f"{self.base_url}/text-to-speech/{self.voice_id}",
@@ -81,8 +114,8 @@ class ElevenLabsTTS:
                     "Content-Type": "application/json",
                 },
                 json={
-                    "text": text,
-                    "model_id": "eleven_multilingual_v2",
+                    "text": prepared_text,
+                    "model_id": "eleven_v3",
                     "voice_settings": {
                         "stability": self.stability,
                         "similarity_boost": self.similarity_boost,
@@ -93,7 +126,7 @@ class ElevenLabsTTS:
             )
             
             if response.status_code == 200:
-                logger.debug(f"TTS synthesized {len(text)} chars")
+                logger.debug(f"TTS synthesized {len(text)} chars with tag: {STATE_AUDIO_TAGS.get(self.current_state, 'none')}")
                 return response.content
             else:
                 logger.error(f"TTS API error: {response.status_code} - {response.text[:200]}")
@@ -113,6 +146,9 @@ class ElevenLabsTTS:
         if not text.strip():
             return
         
+        # Add audio tag based on state
+        prepared_text = self._prepare_text(text)
+        
         try:
             async with self.client.stream(
                 "POST",
@@ -122,8 +158,8 @@ class ElevenLabsTTS:
                     "Content-Type": "application/json",
                 },
                 json={
-                    "text": text,
-                    "model_id": "eleven_multilingual_v2",
+                    "text": prepared_text,
+                    "model_id": "eleven_v3",
                     "voice_settings": {
                         "stability": self.stability,
                         "similarity_boost": self.similarity_boost,
@@ -138,6 +174,9 @@ class ElevenLabsTTS:
                         yield chunk
                 else:
                     logger.error(f"TTS stream error: {response.status_code}")
+        
+        except Exception as e:
+            logger.error(f"TTS streaming error: {e}")
         
         except Exception as e:
             logger.error(f"TTS streaming error: {e}")

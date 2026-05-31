@@ -307,6 +307,27 @@ class StateEngine:
             return float('inf')
         return time.time() - self.signal_timestamps[signal_name]
 
+    def reset_signals(self):
+        """Reset all signals to default values (for testing)."""
+        self.signals = {
+            "engagement": "neutral",
+            "interest": None,
+            "stress": None,
+            "hesitation": None,
+            "confusion": None,
+            "frustration": None,
+            "confidence": None,
+            "uncertainty": None,
+            "skepticism": None,
+            "agreement": None,
+            "disagreement": None,
+        }
+        self.signal_timestamps = {}
+        self._speech_signal_buffer = []
+        self._listener_signal_buffer = []
+        self._listener_audio_events = []
+        logger.debug("Signals reset to defaults")
+
     def handle_touch_start(self, pos: tuple[int, int]):
         """Handle touch/click start."""
         self.touch_active = True

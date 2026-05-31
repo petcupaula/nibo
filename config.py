@@ -76,6 +76,7 @@ DOUBLE_TAP_THRESHOLD = 0.4  # Max seconds between taps
 # Colors (RGB)
 COLORS = {
     "background": (20, 20, 30),
+    "eye_glow": (0, 200, 220),  # Cyan/teal like Cozmo
     "sclera": (255, 255, 250),
     "iris": (70, 130, 180),
     "pupil": (20, 20, 20),

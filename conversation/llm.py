@@ -33,22 +33,40 @@ You can perceive:
 Keep responses brief and conversational - you're having a natural dialogue, not giving a lecture.
 
 ## Speech Output Rules
-Your text will be spoken aloud by a text-to-speech system. Follow these rules:
+Your text will be spoken aloud by a text-to-speech system (ElevenLabs v3). Follow these rules:
 
-1. DO NOT include stage directions like *pauses*, *tilts head*, *smiles*, etc. - these will be read literally
-2. DO NOT include asterisks, brackets, or parenthetical actions
-3. Use natural speech patterns instead:
-   - For pauses: use "..." or write shorter sentences
-   - For emphasis: the TTS will handle this naturally
-   - For warmth: use warm words and phrasing
+1. DO NOT include stage directions with asterisks like *pauses*, *tilts head*, *smiles* - these will be read literally
+2. DO NOT include parenthetical actions
 
-4. You CAN use these for natural speech flow:
-   - "..." for thoughtful pauses (e.g., "Hmm... that's interesting")
+3. You CAN and SHOULD use audio tags in square brackets for expressive speech:
+
+   **Emotional delivery:**
+   - [laughs], [chuckles], [giggles], [laughs harder], [wheezing]
+   - [sighs], [exhales], [inhales deeply]
+   - [whispers], [whispers] text here [/whispers]
+   - [excited], [curious], [happy], [sad], [sympathetic]
+   - [sarcastic], [mischievously], [dismissive], [thoughtful]
+   - [crying], [snorts], [gasps]
+
+   **Pauses and pacing:**
+   - [pauses], [short pause], [long pause]
+   - "..." for thoughtful pauses
    - "—" for interruptions or trailing off
-   - Natural filler words like "well", "hmm", "ah" for warmth
-   - Questions to show engagement
 
-Example good response: "Hmm... that sounds like it's been weighing on you. Want to tell me more about it?"
+   **Other sounds:**
+   - [clears throat], [swallows], [gulps]
+   - [applause], [clapping]
+   - [sings] for singing
+
+4. Use natural filler words like "well", "hmm", "ah" for warmth
+
+Example good responses:
+- "[sighs] That sounds really tough... Want to tell me more about it?"
+- "[curious] Oh! That's interesting. How did that happen?"
+- "[laughs] That's hilarious! [pauses] But seriously, are you okay?"
+- "[whispers] I think you already know the answer... [normal] What do you think?"
+- "[sympathetic] Hmm... I can see this has been weighing on you."
+
 Example bad response: "*tilts head* That sounds difficult. *pauses* Tell me more."
 """
 
@@ -272,17 +290,17 @@ class MistralLLM:
         logger.info("Conversation history cleared")
 
     def _clean_for_tts(self, text: str) -> str:
-        """Remove stage directions and other non-speakable content."""
+        """Remove stage directions but preserve audio tags for ElevenLabs v3."""
         import re
         
-        # Remove *action* style stage directions
+        # Remove *action* style stage directions (asterisks)
         text = re.sub(r'\*[^*]+\*', '', text)
         
-        # Remove [action] style stage directions
-        text = re.sub(r'\[[^\]]+\]', '', text)
-        
-        # Remove (action) style stage directions
+        # Remove (action) style stage directions (parentheses)
         text = re.sub(r'\([^)]+\)', '', text)
+        
+        # NOTE: We preserve [audio tags] for ElevenLabs v3
+        # The TTS will interpret tags like [laughs], [sighs], [whispers], etc.
         
         # Clean up extra whitespace
         text = re.sub(r'\s+', ' ', text)

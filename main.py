@@ -6,6 +6,7 @@ Main entry point that orchestrates all components.
 import argparse
 import asyncio
 import logging
+import random
 import signal
 import sys
 import time
@@ -384,6 +385,10 @@ class Nibo:
                 audio_array = np.frombuffer(audio, dtype=np.int16)
                 energy = np.sqrt(np.mean(audio_array.astype(np.float32) ** 2))
                 
+                # Log energy periodically for debugging
+                if random.random() < 0.1:  # 10% of chunks
+                    logger.debug(f"Audio energy: {energy:.0f}")
+                
                 if self._is_speaking:
                     if energy > 500:  # High threshold during TTS
                         self._audio_buffer.append(audio)
@@ -391,10 +396,11 @@ class Nibo:
                         self._interrupt_detected = True
                         self._last_speech_time = time.time()
                 else:
-                    if energy > 100:  # Normal threshold
+                    if energy > 80:  # Lower threshold for speech detection
                         # Start signal buffering when speech begins
                         if not self._audio_buffer:
                             self.state_engine.start_speech_buffering()
+                            logger.info(f"Speech started (energy={energy:.0f})")
                         self._audio_buffer.append(audio)
                         self._vad_speech_chunks += 1
                         self._last_speech_time = time.time()

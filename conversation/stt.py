@@ -235,27 +235,3 @@ class ElevenLabsSTT:
             logger.info(f"Audio events in this segment: {audio_events}")
         
         return transcript, audio_events
-
-
-# Audio event to signal mapping
-AUDIO_EVENT_SIGNALS = {
-    "laughter": {"interest": 70, "engagement": 80},
-    "nervous laugh": {"stress": 50, "hesitation": 60},
-    "sigh": {"stress": 40, "engagement": 30},
-    "crying": {"stress": 90},
-    "applause": {"engagement": 90, "agreement": 80},
-    "cough": {},  # Just note it, don't change signals
-    "sniff": {"stress": 30},
-}
-
-
-def get_signals_for_audio_event(event_name: str) -> dict:
-    """Get signal updates for an audio event."""
-    # Normalize event name
-    event_lower = event_name.lower()
-    
-    for key, signals in AUDIO_EVENT_SIGNALS.items():
-        if key in event_lower:
-            return signals
-    
-    return {}
