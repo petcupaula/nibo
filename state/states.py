@@ -70,9 +70,9 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Listening",
         priority=10,
         eye=EyeConfig(
-            lid_openness=1.0,  # Fully open round eyes
+            lid_openness=1.0,      # Fully open round eyes
             pupil_size=1.0,
-            lid_curve=0.0,
+            lid_curve=0.0,         # Neutral
             squint=0.0,
             blink_rate="normal",
         ),
@@ -85,12 +85,12 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Curious",
         priority=20,
         eye=EyeConfig(
-            lid_openness=1.0,  # Wide open
-            pupil_size=1.3,    # Bigger pupils = interested
-            lid_curve=0.0,
+            lid_openness=1.0,      # Wide open
+            pupil_size=1.4,        # Much bigger pupils = very interested
+            lid_curve=0.3,         # Slightly alert/raised outer corners
             squint=0.0,
-            blink_rate="slow",  # Fewer blinks when focused
-            gaze_y=0.1,        # Slight upward look
+            blink_rate="slow",     # Fewer blinks when focused
+            gaze_y=0.15,           # Looking up with interest
         ),
         voice=VoiceConfig(stability=0.4, similarity_boost=0.75, style=0.5, speed=1.1),
         description="That is interesting.",
@@ -101,12 +101,12 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Concerned",
         priority=80,
         eye=EyeConfig(
-            lid_openness=0.7,  # Slightly droopy
-            pupil_size=1.1,    # Slightly larger (empathy)
-            lid_curve=0.0,
+            lid_openness=0.75,     # Slightly droopy
+            pupil_size=1.15,       # Larger pupils (empathy)
+            lid_curve=-0.5,        # SAD: outer corners down
             squint=0.0,
             blink_rate="slow",
-            gaze_y=-0.1,       # Looking slightly down
+            gaze_y=-0.15,          # Looking down with concern
         ),
         voice=VoiceConfig(stability=0.7, similarity_boost=0.8, style=0.2, speed=0.85),
         description="I notice something may be difficult.",
@@ -117,10 +117,10 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Supportive",
         priority=50,
         eye=EyeConfig(
-            lid_openness=0.85,
-            pupil_size=1.1,
-            lid_curve=0.0,
-            squint=0.15,       # Gentle, warm squint
+            lid_openness=0.8,
+            pupil_size=1.2,        # Warm, engaged
+            lid_curve=-0.2,        # Slightly soft/gentle
+            squint=0.2,            # Warm squint
             blink_rate="slow",
         ),
         voice=VoiceConfig(stability=0.6, similarity_boost=0.8, style=0.4, speed=0.9),
@@ -133,11 +133,12 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         priority=60,
         eye=EyeConfig(
             lid_openness=0.9,
-            pupil_size=1.0,
-            lid_curve=0.0,
+            pupil_size=1.1,
+            lid_curve=0.2,         # Slightly alert, focused
             squint=0.1,
             blink_rate="normal",
-            gaze_x=0.15,       # Looking slightly to side (thinking)
+            gaze_x=0.2,            # Looking to side (thinking)
+            gaze_y=0.1,            # And slightly up
         ),
         voice=VoiceConfig(stability=0.6, similarity_boost=0.75, style=0.3, speed=0.95),
         description="Let's figure this out.",
@@ -148,10 +149,10 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Frustration Support",
         priority=90,
         eye=EyeConfig(
-            lid_openness=0.75,
+            lid_openness=0.7,      # Calm, not wide
             pupil_size=1.0,
-            lid_curve=0.0,
-            squint=0.0,
+            lid_curve=-0.3,        # Soft, understanding
+            squint=0.1,            # Slight warmth
             blink_rate="very_slow",
         ),
         voice=VoiceConfig(stability=0.8, similarity_boost=0.85, style=0.1, speed=0.8),
@@ -163,12 +164,13 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Skeptical User",
         priority=55,
         eye=EyeConfig(
-            lid_openness=0.8,
-            pupil_size=0.9,
-            lid_curve=0.0,
-            squint=0.25,       # Squinting = skeptical
+            lid_openness=0.75,
+            pupil_size=0.85,       # Smaller pupils = skeptical
+            lid_curve=0.4,         # Alert, questioning (outer up)
+            squint=0.35,           # Strong squint
             blink_rate="normal",
-            asymmetry=0.15,    # One eye more squinted
+            asymmetry=0.25,        # One eye more squinted
+            gaze_y=0.1,            # Slight upward look
         ),
         voice=VoiceConfig(stability=0.6, similarity_boost=0.75, style=0.3, speed=0.95),
         description="I may have missed something.",
@@ -179,12 +181,12 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Celebrating",
         priority=25,
         eye=EyeConfig(
-            lid_openness=1.0,  # Wide open
-            pupil_size=1.4,    # Big excited pupils
-            lid_curve=0.0,
-            squint=0.2,        # Happy squint
+            lid_openness=1.0,      # Wide open
+            pupil_size=1.5,        # Very big excited pupils
+            lid_curve=0.4,         # Happy, alert
+            squint=0.25,           # Happy squint
             blink_rate="fast",
-            bounce=True,       # Bouncy animation!
+            bounce=True,           # Bouncy animation!
         ),
         voice=VoiceConfig(stability=0.3, similarity_boost=0.7, style=0.7, speed=1.15),
         description="I'm happy for you.",
@@ -195,11 +197,12 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Protective",
         priority=100,
         eye=EyeConfig(
-            lid_openness=0.6,  # Partially closed, worried
-            pupil_size=1.2,    # Larger pupils (concern)
-            lid_curve=0.0,
+            lid_openness=0.6,      # Partially closed, worried
+            pupil_size=1.25,       # Larger pupils (deep concern)
+            lid_curve=-0.6,        # Very sad/worried (outer down)
             squint=0.0,
             blink_rate="very_slow",
+            gaze_y=-0.1,           # Looking down gently
         ),
         voice=VoiceConfig(stability=0.8, similarity_boost=0.85, style=0.2, speed=0.75),
         description="I'm concerned about your wellbeing.",
@@ -210,10 +213,10 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Content",
         priority=15,
         eye=EyeConfig(
-            lid_openness=0.5,  # Half-closed, relaxed
+            lid_openness=0.4,      # Half-closed, very relaxed
             pupil_size=0.9,
-            lid_curve=0.0,
-            squint=0.4,        # Happy squint from petting
+            lid_curve=-0.2,        # Soft, relaxed
+            squint=0.5,            # Strong happy squint from petting
             blink_rate="very_slow",
         ),
         voice=VoiceConfig(stability=0.7, similarity_boost=0.8, style=0.3, speed=0.85),
@@ -227,11 +230,11 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         eye=EyeConfig(
             lid_openness=0.85,
             pupil_size=1.0,
-            lid_curve=0.0,
-            squint=0.0,
+            lid_curve=0.15,        # Slightly focused
+            squint=0.05,
             blink_rate="slow",
-            gaze_x=0.3,        # Looking to the side
-            gaze_y=0.2,        # And slightly up (thinking)
+            gaze_x=0.4,            # Looking to the side
+            gaze_y=0.25,           # And up (thinking)
         ),
         voice=VoiceConfig(stability=0.5, similarity_boost=0.75, style=0.3, speed=1.0),
         description="I'm thinking.",
@@ -242,9 +245,9 @@ STATE_CONFIGS: dict[RobotState, StateConfig] = {
         name="Resting",
         priority=1,
         eye=EyeConfig(
-            lid_openness=0.08,  # Almost closed, sleeping
+            lid_openness=0.05,     # Almost fully closed, sleeping
             pupil_size=0.7,
-            lid_curve=0.0,
+            lid_curve=-0.3,        # Relaxed droop
             squint=0.0,
             blink_rate="none",
         ),

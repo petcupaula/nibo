@@ -236,27 +236,63 @@ class Eye:
         When open (openness=1.0): eyes are fully round, no eyelids visible
         When closing (openness->0): eyelids come in from top and bottom,
         creating an elongated oval that closes to a line
+        
+        lid_curve affects the angle/shape:
+        - Negative values: sad/droopy (outer corners down)
+        - Positive values: alert/angry (outer corners up)
         """
         lid_color = config.COLORS["eyelid"]
         
         # lid_coverage: 0 = fully open, 1 = fully closed
         lid_coverage = (1 - openness)
         
-        # Only draw eyelids if actually closing (during blink)
-        if lid_coverage < 0.1:
-            return  # Eyes fully open, no eyelids
+        # Get lid curve from current state (-1 to 1)
+        lid_curve = self.state.lid_curve
         
-        # Upper eyelid comes down from top
-        # At full close, it reaches the center
+        # Calculate curve offset for outer corners
+        # Positive curve = outer corners up (alert/angry)
+        # Negative curve = outer corners down (sad/droopy)
+        curve_offset = int(eye_height * 0.15 * lid_curve)
+        
+        # Always draw eyelids if there's any curve (for expression)
+        # or if closing during blink
+        if lid_coverage < 0.05 and abs(lid_curve) < 0.1:
+            return  # Eyes fully open and no expression curve
+        
+        # Minimum lid coverage when expressing emotion
+        effective_coverage = max(lid_coverage, abs(lid_curve) * 0.15)
+        
+        # Upper eyelid
         points = []
         for i in range(25):
             t = i / 24
             angle = t * math.pi  # 0 to pi
-            # Follow the curve of the eye circle for the bottom edge
+            
+            # X position follows eye curve
             x = self.center_x + int((eye_width // 2) * math.cos(math.pi - angle))
-            # Curve follows the top of the eye, coming down based on coverage
+            
+            # Base Y follows top of eye
             base_y = center_y - int((eye_height // 2) * math.sin(angle))
-            y = base_y + int(eye_height * lid_coverage * 0.5)
+            
+            # Add coverage (how far lid comes down)
+            y = base_y + int(eye_height * effective_coverage * 0.5)
+            
+            # Add curve effect - outer corners go up/down based on lid_curve
+            # t=0 is left edge, t=1 is right edge, t=0.5 is center
+            # For left eye: left edge is outer, right edge is inner
+            # For right eye: right edge is outer, left edge is inner
+            distance_from_center = abs(t - 0.5) * 2  # 0 at center, 1 at edges
+            
+            if self.is_left:
+                # Left eye: outer corner is at t=0
+                outer_factor = 1 - t  # 1 at left (outer), 0 at right (inner)
+            else:
+                # Right eye: outer corner is at t=1
+                outer_factor = t  # 0 at left (inner), 1 at right (outer)
+            
+            # Apply curve to outer portion more than inner
+            y += int(curve_offset * outer_factor)
+            
             points.append((x, y))
         
         # Close polygon above the eye
@@ -266,15 +302,26 @@ class Eye:
         if len(points) >= 3:
             pygame.draw.polygon(surface, lid_color, points)
         
-        # Lower eyelid comes up from bottom (mirror of upper)
+        # Lower eyelid (mirror of upper, but curve effect is inverted)
         points = []
         for i in range(25):
             t = i / 24
             angle = t * math.pi
+            
             x = self.center_x + int((eye_width // 2) * math.cos(math.pi - angle))
-            # Curve follows the bottom of the eye, coming up based on coverage
             base_y = center_y + int((eye_height // 2) * math.sin(angle))
-            y = base_y - int(eye_height * lid_coverage * 0.5)
+            y = base_y - int(eye_height * effective_coverage * 0.5)
+            
+            # Lower lid curve is opposite - when upper outer goes down (sad),
+            # lower outer goes up slightly to match
+            if self.is_left:
+                outer_factor = 1 - t
+            else:
+                outer_factor = t
+            
+            # Lower lid moves opposite direction but less dramatically
+            y -= int(curve_offset * outer_factor * 0.3)
+            
             points.append((x, y))
         
         # Close polygon below the eye

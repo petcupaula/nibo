@@ -3,15 +3,18 @@
 Nibo Test Suite - Interactive tester for the empathic robot head.
 
 This tester allows you to:
-1. Test eye animations with different social signals
-2. Test the conversation loop with mocked speech
-3. Run automated scenarios to verify functionality
+1. Showcase all eye states automatically (no keyboard needed)
+2. Test eye animations with different social signals
+3. Test the conversation loop with mocked speech
+4. Run automated scenarios to verify functionality
 
 Usage:
-    python test_nibo.py --mode interactive   # Manual signal testing
-    python test_nibo.py --mode conversation  # Test conversation with typed input
-    python test_nibo.py --mode scenarios     # Run automated test scenarios
-    python test_nibo.py --mode all           # Run all tests
+    python test_nibo.py --mode showcase     # Auto-cycle through all states (default)
+    python test_nibo.py --mode showcase --duration 5  # 5 seconds per state
+    python test_nibo.py --mode interactive  # Manual signal testing (needs keyboard)
+    python test_nibo.py --mode conversation # Test conversation with typed input
+    python test_nibo.py --mode scenarios    # Run automated test scenarios
+    python test_nibo.py --mode all          # Run all tests
 """
 
 import argparse
@@ -212,6 +215,128 @@ class NiboTester:
         signals = SignalGenerator.get_profile(profile_name)
         self.send_signals(signals)
     
+    async def run_state_showcase(self, duration_per_state: float = 3.0):
+        """Cycle through all states to showcase eye expressions."""
+        import pygame
+        import config
+        from state.states import RobotState, get_state_config
+        
+        print("\n" + "="*60)
+        print("STATE SHOWCASE - Cycling through all eye expressions")
+        print("="*60)
+        print(f"\nShowing each state for {duration_per_state} seconds")
+        print("Touch screen or wait for auto-cycle")
+        print("="*60 + "\n")
+        
+        self.running = True
+        clock = pygame.time.Clock()
+        
+        # All states to showcase
+        states = [
+            RobotState.LISTENING,
+            RobotState.CURIOUS,
+            RobotState.CONCERNED,
+            RobotState.SUPPORTIVE,
+            RobotState.HELPER,
+            RobotState.FRUSTRATION_SUPPORT,
+            RobotState.SKEPTICAL_USER,
+            RobotState.CELEBRATING,
+            RobotState.PROTECTIVE,
+            RobotState.CONTENT,
+            RobotState.THINKING,
+            RobotState.RESTING,
+        ]
+        
+        state_idx = 0
+        state_timer = 0.0
+        
+        while self.running:
+            dt = clock.tick(60) / 1000.0
+            state_timer += dt
+            
+            # Handle events
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    self.running = False
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        self.running = False
+                    elif event.key == pygame.K_SPACE:
+                        # Manual advance
+                        state_idx = (state_idx + 1) % len(states)
+                        state_timer = 0.0
+                elif event.type == pygame.MOUSEBUTTONDOWN:
+                    # Touch to advance
+                    state_idx = (state_idx + 1) % len(states)
+                    state_timer = 0.0
+            
+            # Auto-advance after duration
+            if state_timer >= duration_per_state:
+                state_idx = (state_idx + 1) % len(states)
+                state_timer = 0.0
+            
+            # Set current state
+            current_state = states[state_idx]
+            state_config = get_state_config(current_state)
+            
+            # Force state (bypass state engine)
+            self.eye_renderer.set_state(current_state)
+            self.eye_renderer.update(dt)
+            
+            # Render
+            self.screen.fill(config.COLORS["background"])
+            self.eye_renderer.draw()
+            
+            # Draw state info
+            font_large = pygame.font.Font(None, 48)
+            font_small = pygame.font.Font(None, 28)
+            
+            # State name
+            state_text = font_large.render(current_state.name, True, (150, 150, 150))
+            text_rect = state_text.get_rect(center=(config.DISPLAY_WIDTH // 2, 30))
+            self.screen.blit(state_text, text_rect)
+            
+            # State description
+            desc_text = font_small.render(f'"{state_config.description}"', True, (100, 100, 100))
+            desc_rect = desc_text.get_rect(center=(config.DISPLAY_WIDTH // 2, 60))
+            self.screen.blit(desc_text, desc_rect)
+            
+            # Eye config info
+            eye = state_config.eye
+            info_lines = [
+                f"lid: {eye.lid_openness:.2f}  pupil: {eye.pupil_size:.1f}x  curve: {eye.lid_curve:+.1f}",
+                f"squint: {eye.squint:.2f}  gaze: ({eye.gaze_x:+.1f}, {eye.gaze_y:+.1f})  blink: {eye.blink_rate}",
+            ]
+            if eye.asymmetry > 0:
+                info_lines[1] += f"  asymmetry: {eye.asymmetry:.2f}"
+            if eye.bounce:
+                info_lines[1] += "  BOUNCE"
+            
+            y_offset = config.DISPLAY_HEIGHT - 50
+            for line in info_lines:
+                info_text = font_small.render(line, True, (80, 80, 80))
+                info_rect = info_text.get_rect(center=(config.DISPLAY_WIDTH // 2, y_offset))
+                self.screen.blit(info_text, info_rect)
+                y_offset += 22
+            
+            # Progress indicator
+            progress = state_timer / duration_per_state
+            bar_width = 200
+            bar_height = 4
+            bar_x = (config.DISPLAY_WIDTH - bar_width) // 2
+            bar_y = config.DISPLAY_HEIGHT - 10
+            pygame.draw.rect(self.screen, (50, 50, 50), (bar_x, bar_y, bar_width, bar_height))
+            pygame.draw.rect(self.screen, (100, 150, 200), (bar_x, bar_y, int(bar_width * progress), bar_height))
+            
+            # State counter
+            counter_text = font_small.render(f"{state_idx + 1}/{len(states)}", True, (80, 80, 80))
+            self.screen.blit(counter_text, (10, config.DISPLAY_HEIGHT - 30))
+            
+            pygame.display.flip()
+            await asyncio.sleep(0)
+        
+        logger.info("State showcase ended")
+
     async def run_interactive(self):
         """Run interactive signal testing mode."""
         import pygame
@@ -601,14 +726,20 @@ async def main():
     parser = argparse.ArgumentParser(description="Nibo Test Suite")
     parser.add_argument(
         "--mode", 
-        choices=["interactive", "conversation", "scenarios", "all"],
-        default="interactive",
-        help="Test mode to run"
+        choices=["interactive", "conversation", "scenarios", "showcase", "all"],
+        default="showcase",
+        help="Test mode to run (default: showcase)"
     )
     parser.add_argument(
         "--headless",
         action="store_true",
         help="Run without display (for CI/automated testing)"
+    )
+    parser.add_argument(
+        "--duration",
+        type=float,
+        default=3.0,
+        help="Duration per state in showcase mode (default: 3.0 seconds)"
     )
     args = parser.parse_args()
     
@@ -617,13 +748,16 @@ async def main():
     try:
         await tester.setup(headless=args.headless)
         
-        if args.mode == "interactive":
+        if args.mode == "showcase":
+            await tester.run_state_showcase(duration_per_state=args.duration)
+        elif args.mode == "interactive":
             await tester.run_interactive()
         elif args.mode == "conversation":
             await tester.run_conversation_test()
         elif args.mode == "scenarios":
             await tester.run_scenarios()
         elif args.mode == "all":
+            await tester.run_state_showcase(duration_per_state=2.0)
             await tester.run_scenarios()
             if not args.headless:
                 await tester.run_interactive()

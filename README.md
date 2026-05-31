@@ -134,24 +134,25 @@ States are evaluated in priority order. The first matching condition wins.
 
 Each state produces specific eye parameters:
 
-| State | Lid Openness | Pupil Size | Squint | Gaze | Blink Rate | Special |
-|-------|--------------|------------|--------|------|------------|---------|
-| **LISTENING** | 1.0 (full) | 1.0x | 0 | center | normal | — |
-| **CURIOUS** | 1.0 (full) | **1.3x** (larger) | 0 | up 0.1 | slow | Shows interest |
-| **CONCERNED** | 0.7 (droopy) | 1.1x | 0 | down 0.1 | slow | Empathetic |
-| **SUPPORTIVE** | 0.85 | 1.1x | **0.15** (warm) | center | slow | Gentle warmth |
-| **HELPER** | 0.9 | 1.0x | 0.1 | side 0.15 | normal | Thinking pose |
-| **FRUSTRATION_SUPPORT** | 0.75 | 1.0x | 0 | center | very slow | Calm presence |
-| **SKEPTICAL_USER** | 0.8 | **0.9x** (smaller) | **0.25** | center | normal | **Asymmetric** eyes |
-| **CELEBRATING** | 1.0 (full) | **1.4x** (large) | 0.2 | center | fast | **Bouncing** animation |
-| **PROTECTIVE** | 0.6 (worried) | 1.2x | 0 | center | very slow | Concerned look |
-| **CONTENT** | 0.5 (relaxed) | 0.9x | **0.4** (happy) | center | very slow | Pleased squint |
-| **THINKING** | 0.85 | 1.0x | 0 | side+up | slow | Looking away |
-| **RESTING** | **0.08** (closed) | 0.7x | 0 | center | none | Sleeping |
+| State | Lid Open | Pupil | Lid Curve | Squint | Gaze | Blink | Special |
+|-------|----------|-------|-----------|--------|------|-------|---------|
+| **LISTENING** | 1.0 | 1.0x | 0 (neutral) | 0 | center | normal | Default |
+| **CURIOUS** | 1.0 | **1.4x** | +0.3 (alert) | 0 | up | slow | Big pupils, raised |
+| **CONCERNED** | 0.75 | 1.15x | **-0.5 (sad)** | 0 | down | slow | Droopy outer corners |
+| **SUPPORTIVE** | 0.8 | 1.2x | -0.2 (soft) | 0.2 | center | slow | Warm squint |
+| **HELPER** | 0.9 | 1.1x | +0.2 (focused) | 0.1 | side+up | normal | Thinking pose |
+| **FRUSTRATION_SUPPORT** | 0.7 | 1.0x | -0.3 (soft) | 0.1 | center | very slow | Understanding |
+| **SKEPTICAL_USER** | 0.75 | **0.85x** | **+0.4 (alert)** | **0.35** | up | normal | **Asymmetric**, questioning |
+| **CELEBRATING** | 1.0 | **1.5x** | +0.4 (happy) | 0.25 | center | fast | **Bounce**, big pupils |
+| **PROTECTIVE** | 0.6 | 1.25x | **-0.6 (worried)** | 0 | down | very slow | Very droopy |
+| **CONTENT** | 0.4 | 0.9x | -0.2 (relaxed) | **0.5** | center | very slow | Happy squint |
+| **THINKING** | 0.85 | 1.0x | +0.15 | 0.05 | side+up | slow | Looking away |
+| **RESTING** | **0.05** | 0.7x | -0.3 (relaxed) | 0 | center | none | Sleeping |
 
 #### Eye Parameter Effects
 - **Lid Openness**: 0.0 = closed, 1.0 = fully open
-- **Pupil Size**: Larger pupils = interest/empathy, smaller = skepticism
+- **Pupil Size**: Larger = interest/empathy/excitement, smaller = skepticism
+- **Lid Curve**: Negative = sad/droopy (outer corners down), Positive = alert/happy (outer corners up)
 - **Squint**: Creates warmth (happy squint) or skepticism
 - **Gaze**: Where eyes look (-1 to 1 on x/y axes)
 - **Asymmetry**: Different openness between eyes (skeptical look)

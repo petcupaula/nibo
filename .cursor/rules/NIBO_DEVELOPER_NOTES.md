@@ -35,7 +35,7 @@ Microphone → ElevenLabs STT → Mistral LLM → ElevenLabs TTS → Speaker
 |-----------|--------|--------|
 | **LLM** | Mistral Large | User preference, good empathic responses |
 | **STT** | ElevenLabs Scribe v2 | Detects `audio_events` (laughter, sighs, coughs) which add context |
-| **TTS** | ElevenLabs | Dynamic voice modulation (stability, style, speed per state) |
+| **TTS** | ElevenLabs v3 | Dynamic voice modulation + audio tags for emotional expression |
 | **Display** | Pygame CE | Hardware-accelerated, good for Pi, handles touch events |
 | **Video encoding** | OpenCV VideoWriter | MP4 segments for Interhuman API (requires 3+ second segments) |
 
@@ -45,6 +45,27 @@ Originally considered Mistral for STT, but ElevenLabs Scribe v2 was chosen becau
 - **Audio event detection**: Identifies non-speech sounds (laughter, sighs, coughs) via `audio_events` field
 - **Better control**: Voice parameters can be adjusted per emotional state
 - **Consistency**: Same provider for both directions simplifies the pipeline
+
+### ElevenLabs v3 Audio Tags (`conversation/tts.py`)
+
+The TTS uses `eleven_v3` model which supports audio tags for emotional expression:
+
+**State-based auto tags** - Prepended automatically based on robot state:
+```python
+STATE_AUDIO_TAGS = {
+    RobotState.CURIOUS: "[curious]",
+    RobotState.CONCERNED: "[sympathetic]",
+    RobotState.SUPPORTIVE: "[gentle]",
+    RobotState.CELEBRATING: "[excited]",
+    # ... etc
+}
+```
+
+**LLM-generated tags** - The LLM can include tags in its response:
+- `[laughs]`, `[sighs]`, `[whispers]`, `[excited]`, `[curious]`
+- These are preserved and passed through to ElevenLabs
+
+The `_prepare_text` method prepends state tags, and `_clean_for_tts` in `llm.py` preserves bracketed audio tags while removing other formatting.
 
 ## Key Implementation Details
 
@@ -57,17 +78,25 @@ The eyes are custom-drawn with Pygame, not sprites. Key parameters:
 class EyeConfig:
     lid_openness: float = 0.8   # 0.0 (closed) to 1.0 (wide open)
     pupil_size: float = 1.0     # 0.5 to 1.5 multiplier
+    lid_curve: float = 0.0      # -1 (sad droop) to 1 (alert arch)
     squint: float = 0.0         # 0 to 1 (narrows from bottom)
     gaze_x: float = 0.0         # -1 to 1 (left to right)
     gaze_y: float = 0.0         # -1 to 1 (down to up)
     bounce: bool = False        # Excitement micro-animation
     blink_rate: str = "normal"  # "none", "very_slow", "slow", "normal", "fast"
+    asymmetry: float = 0.0      # 0 to 1 (difference between eyes)
 ```
+
+**lid_curve** controls eyelid shape for expressions:
+- Negative values: sad/droopy (outer corners down)
+- Positive values: alert/angry (outer corners up)
+- Combined with `lid_openness` for dramatic state differences
 
 **Important fixes applied:**
 - Eyes are drawn as circles with `eye_height = int(self.size * 1.15)` to compensate for the 800x480 display aspect ratio
-- Eyelids only draw when `lid_coverage >= 0.1` to prevent covering open eyes
+- Eyelids only draw when there's coverage or expression curve
 - Blinking is synchronized between both eyes unless it's a wink
+- Blink interval: 2-6 seconds (configurable in `config.py`)
 
 ### Interhuman API Integration (`media/stream.py`)
 
@@ -80,10 +109,12 @@ if len(self._segment_frames) < min_frames:
     return  # Wait for more frames
 ```
 
-The API returns social signals (0-100 scale):
+The API returns social signals as strings (`"low"`, `"medium"`, `"high"`):
 - `engagement`, `disengagement`, `interest`
 - `stress`, `hesitation`, `confusion`, `frustration`
 - `confidence`, `uncertainty`, `skepticism`, `agreement`
+
+**Signal handling**: Signals are used directly as strings, not converted to numeric values. The state engine compares strings (e.g., `signal == "high"`).
 
 ### Conversation Pipeline (`main.py`)
 
@@ -101,21 +132,23 @@ The flow is: **VAD → STT → LLM → TTS**
 
 ### State Machine (`state/engine.py`)
 
-States are evaluated in priority order:
+States are evaluated in priority order using string signal comparisons:
 
 | Priority | State | Trigger |
 |----------|-------|---------|
-| 100 | PROTECTIVE | stress > 60 AND engagement < 40 |
-| 90 | FRUSTRATION_SUPPORT | frustration > 60 |
-| 80 | CONCERNED | stress > 60 OR hesitation > 60 |
-| 60 | HELPER | confusion > 60 |
-| 55 | SKEPTICAL_USER | skepticism > 60 AND agreement < 40 |
-| 50 | SUPPORTIVE | confidence < 40 AND uncertainty > 50 |
-| 25 | CELEBRATING | confidence > 70 AND engagement > 60 |
-| 20 | CURIOUS | interest > 70 |
+| 100 | PROTECTIVE | stress == "high" AND engagement != "high" |
+| 90 | FRUSTRATION_SUPPORT | frustration == "high" |
+| 80 | CONCERNED | stress == "high" OR hesitation == "high" |
+| 60 | HELPER | confusion == "high" |
+| 55 | SKEPTICAL_USER | skepticism == "high" AND agreement != "high" |
+| 50 | SUPPORTIVE | confidence == "low" AND uncertainty == "high" |
+| 25 | CELEBRATING | confidence == "high" AND engagement == "high" |
+| 20 | CURIOUS | interest == "high" |
 | 15 | CONTENT | touch petting gesture |
 | 10 | LISTENING | default engaged state |
 | 1 | RESTING | idle > 2 minutes |
+
+**Signal buffering**: Signals are timestamped and buffered during user speech to provide context for the entire utterance. Listener signals (captured while Nibo speaks) are also tracked separately.
 
 ### Touch Handling
 
@@ -166,6 +199,23 @@ ssh -i ~/.ssh/nibo_pi paula@192.168.1.27 "cd /home/paula/nibo && source venv/bin
 
 Always set `DISPLAY=:0` when running via SSH to show on the Pi's screen.
 
+## Testing (`test_nibo.py`)
+
+A comprehensive testing tool with multiple modes:
+
+```bash
+# Interactive mode - press SPACE to cycle states, Q to quit
+python test_nibo.py --mode interactive
+
+# Showcase mode - automatically cycles through all states
+python test_nibo.py --mode showcase --duration 4
+
+# Scenario mode - runs predefined test scenarios
+python test_nibo.py --mode scenarios
+```
+
+Useful for debugging eye animations without a physical keyboard on the Pi.
+
 ## Debug Features
 
 - **Close button**: Red X in top-right corner
@@ -181,9 +231,11 @@ Always set `DISPLAY=:0` when running via SSH to show on the Pi's screen.
 
 3. **Eyes not round**: Compensate for display aspect ratio with `eye_height = int(self.size * 1.15)`
 
-4. **Eyelids covering open eyes**: Only draw eyelids when `lid_coverage >= 0.1`
+4. **Eyelids covering open eyes**: Only draw eyelids when there's coverage or expression curve
 
 5. **SSH key issues**: Use `~/.ssh/nibo_pi` key specifically created for Pi access
+
+6. **Skeptical expression limitations**: Current round eyes with curved eyelids cannot achieve a "raised eyebrow" look. Would require angled/tilted eyelid drawing approach.
 
 ## Design Principles (from spec)
 
@@ -233,5 +285,7 @@ nibo/
 - [ ] Tune signal thresholds based on real-world testing
 - [ ] Add more touch gestures (swipe, multi-touch)
 - [ ] Implement eye tracking (look at detected face)
+- [ ] Handle multiple speakers
 - [ ] Add more ambient sounds (happy chirps, curious hums)
 - [ ] Wake word detection for hands-free activation
+- [ ] Improve expresiveness of the eyes
