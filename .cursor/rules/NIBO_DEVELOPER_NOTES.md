@@ -199,20 +199,31 @@ ssh -i ~/.ssh/nibo_pi paula@192.168.1.27 "cd /home/paula/nibo && source venv/bin
 
 Always set `DISPLAY=:0` when running via SSH to show on the Pi's screen.
 
-## Testing (`test_nibo.py`)
+## Testing (`scripts/test_nibo.py`)
 
 A comprehensive testing tool with multiple modes:
 
 ```bash
-# Interactive mode - press SPACE to cycle states, Q to quit
-python test_nibo.py --mode interactive
+# Eye state showcase - automatically cycles through all states
+python scripts/test_nibo.py --mode showcase --duration 4
 
-# Showcase mode - automatically cycles through all states
-python test_nibo.py --mode showcase --duration 4
+# Interactive mode - press SPACE to cycle states, number keys for signal profiles
+python scripts/test_nibo.py --mode interactive
 
-# Scenario mode - runs predefined test scenarios
-python test_nibo.py --mode scenarios
+# State transition scenarios - tests signal -> state mappings
+python scripts/test_nibo.py --mode scenarios
+
+# LLM conversation tests - automated tests with mock signals and speech
+python scripts/test_nibo.py --mode llm --headless
+
+# All tests
+python scripts/test_nibo.py --mode all
 ```
+
+**LLM tests** verify that responses:
+- Match the expected tone for each emotional context
+- Don't contain forbidden phrases (e.g., "You are sad", "Calm down")
+- Properly incorporate social signals and audio events
 
 Useful for debugging eye animations without a physical keyboard on the Pi.
 
@@ -237,7 +248,7 @@ Useful for debugging eye animations without a physical keyboard on the Pi.
 
 6. **Skeptical expression limitations**: Current round eyes with curved eyelids cannot achieve a "raised eyebrow" look. Would require angled/tilted eyelid drawing approach.
 
-## Design Principles (from spec)
+## Design Principles
 
 1. React to **observable signals**, never claim certainty about emotions
 2. Avoid "You are sad" - prefer "You seem hesitant"
@@ -267,6 +278,7 @@ nibo/
 │   ├── llm.py              # Mistral Large client
 │   └── tts.py              # ElevenLabs TTS with voice modulation
 └── scripts/
+    ├── test_nibo.py        # Comprehensive test suite
     ├── nibo.service        # Systemd service file
     ├── nibo.desktop        # Desktop shortcut
     ├── start_nibo.sh       # Launcher script

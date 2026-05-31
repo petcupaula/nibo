@@ -488,7 +488,7 @@ Access your Pi remotely via [connect.raspberrypi.com](https://connect.raspberryp
 
 ## Design Principles
 
-From the Empathic Companion Robot spec:
+Empathic Companion Robot spec:
 
 1. React to observable signals, never claim certainty about emotions
 2. Avoid "You are sad" - prefer "You seem hesitant"

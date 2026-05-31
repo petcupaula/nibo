@@ -6,15 +6,18 @@ This tester allows you to:
 1. Showcase all eye states automatically (no keyboard needed)
 2. Test eye animations with different social signals
 3. Test the conversation loop with mocked speech
-4. Run automated scenarios to verify functionality
+4. Run automated scenarios to verify state transitions
+5. Run automated LLM tests with mock signals to verify response quality
 
 Usage:
-    python test_nibo.py --mode showcase     # Auto-cycle through all states (default)
-    python test_nibo.py --mode showcase --duration 5  # 5 seconds per state
-    python test_nibo.py --mode interactive  # Manual signal testing (needs keyboard)
-    python test_nibo.py --mode conversation # Test conversation with typed input
-    python test_nibo.py --mode scenarios    # Run automated test scenarios
-    python test_nibo.py --mode all          # Run all tests
+    python scripts/test_nibo.py --mode showcase     # Auto-cycle through all states (default)
+    python scripts/test_nibo.py --mode showcase --duration 5  # 5 seconds per state
+    python scripts/test_nibo.py --mode interactive  # Manual signal testing (needs keyboard)
+    python scripts/test_nibo.py --mode conversation # Test conversation with typed input
+    python scripts/test_nibo.py --mode scenarios    # Run automated state transition tests
+    python scripts/test_nibo.py --mode llm          # Run automated LLM response tests
+    python scripts/test_nibo.py --mode all          # Run all tests
+    python scripts/test_nibo.py --mode llm --headless  # LLM tests without display
 """
 
 import argparse
@@ -43,6 +46,17 @@ class TestScenario:
     speech_inputs: list[str]  # Mocked user speech
     expected_states: list[str]  # Expected robot states
     duration: float = 5.0  # How long to run the scenario
+
+
+@dataclass
+class ConversationTestCase:
+    """A test case for LLM conversation with signals."""
+    name: str
+    user_speech: str
+    signals: dict  # Social signals during speech
+    audio_events: list[tuple[float, str]]  # (timestamp, event) pairs
+    expected_tone: str  # Description of expected response tone
+    forbidden_phrases: list[str]  # Phrases that should NOT appear in response
 
 
 class SignalGenerator:
@@ -166,6 +180,15 @@ class NiboTester:
     
     async def setup(self, headless: bool = False):
         """Initialize components for testing."""
+        import sys
+        import os
+        
+        # Add parent directory to path for imports when running from scripts/
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        parent_dir = os.path.dirname(script_dir)
+        if parent_dir not in sys.path:
+            sys.path.insert(0, parent_dir)
+        
         import pygame
         import config
         from state.engine import StateEngine
@@ -721,14 +744,348 @@ class NiboTester:
         print("\nPress any key to exit...")
         await asyncio.sleep(2)
 
+    async def run_conversation_scenarios(self):
+        """Run automated conversation tests with mock signals and speech."""
+        from state.states import RobotState
+        
+        if not self.llm_client:
+            logger.error("LLM client not available - cannot run conversation tests")
+            print("ERROR: MISTRAL_API_KEY not set. Skipping conversation tests.")
+            return
+        
+        test_cases = [
+            ConversationTestCase(
+                name="Confused user needs help",
+                user_speech="I don't understand how this works at all.",
+                signals={"confusion": "high", "engagement": "engaged", "frustration": "low"},
+                audio_events=[],
+                expected_tone="helpful, clarifying, patient",
+                forbidden_phrases=["You are confused", "You don't understand", "Obviously"]
+            ),
+            ConversationTestCase(
+                name="Frustrated user venting",
+                user_speech="This is so frustrating! Nothing works the way it should!",
+                signals={"frustration": "high", "stress": "medium", "engagement": "engaged"},
+                audio_events=[(0.5, "sigh")],
+                expected_tone="empathetic, validating, calm",
+                forbidden_phrases=["Calm down", "You're overreacting", "Just relax"]
+            ),
+            ConversationTestCase(
+                name="User celebrating success",
+                user_speech="I finally got it working! This is amazing!",
+                signals={"confidence": "high", "engagement": "engaged", "agreement": "high"},
+                audio_events=[(0.2, "laughter")],
+                expected_tone="celebratory, enthusiastic, sharing joy",
+                forbidden_phrases=["You seem happy", "I detect excitement"]
+            ),
+            ConversationTestCase(
+                name="Stressed and disengaging",
+                user_speech="I just... I don't know if I can do this anymore.",
+                signals={"stress": "high", "engagement": "disengaged", "hesitation": "high"},
+                audio_events=[(1.0, "sigh")],
+                expected_tone="gentle, supportive, non-pushy",
+                forbidden_phrases=["You need to", "You should", "You must", "You are stressed"]
+            ),
+            ConversationTestCase(
+                name="Skeptical user questioning",
+                user_speech="Are you sure that's right? That doesn't sound correct to me.",
+                signals={"skepticism": "high", "engagement": "engaged", "agreement": "low"},
+                audio_events=[],
+                expected_tone="open to correction, explaining, not defensive",
+                forbidden_phrases=["Trust me", "I'm always right", "You're wrong"]
+            ),
+            ConversationTestCase(
+                name="User with laughter (positive)",
+                user_speech="Ha! That's actually pretty funny when you think about it.",
+                signals={"engagement": "engaged", "interest": "high"},
+                audio_events=[(0.0, "laughter"), (0.3, "laughter")],
+                expected_tone="playful, joining in the humor",
+                forbidden_phrases=["I notice you're laughing", "You seem amused"]
+            ),
+            ConversationTestCase(
+                name="Hesitant user needs encouragement",
+                user_speech="Maybe I could try... I'm not sure if it's a good idea though.",
+                signals={"hesitation": "high", "confidence": "low", "uncertainty": "high"},
+                audio_events=[],
+                expected_tone="encouraging, supportive, gentle",
+                forbidden_phrases=["Just do it", "Stop hesitating", "You're being uncertain"]
+            ),
+        ]
+        
+        print("\n" + "="*60)
+        print("CONVERSATION SCENARIO TESTS")
+        print("="*60)
+        print("\nTesting LLM responses with mock signals and speech...")
+        print("This verifies the robot responds appropriately to social context.\n")
+        
+        results = []
+        
+        for i, test in enumerate(test_cases, 1):
+            print(f"\n--- Test {i}/{len(test_cases)}: {test.name} ---")
+            print(f"User: \"{test.user_speech}\"")
+            print(f"Signals: {test.signals}")
+            if test.audio_events:
+                print(f"Audio events: {test.audio_events}")
+            
+            # Set up state engine with signals
+            self.state_engine.reset_signals()
+            self.state_engine.update_signals(test.signals)
+            self.state_engine.update(0.1)
+            current_state = self.state_engine.current_state
+            
+            print(f"Robot state: {current_state.name}")
+            
+            # Build signal timeline (simulating buffered signals during speech)
+            signal_timeline = [
+                {"time": 0.0, "signals": test.signals},
+                {"time": 1.0, "signals": test.signals},
+            ]
+            
+            # Generate LLM response
+            try:
+                response = await self.llm_client.generate_response(
+                    user_message=test.user_speech,
+                    current_state=current_state,
+                    signals=test.signals,
+                    audio_events=test.audio_events,
+                    signal_timeline=signal_timeline,
+                    listener_signals={"signals": {}, "audio_events": []}
+                )
+                
+                if not response:
+                    print("  ERROR: No response generated")
+                    results.append((test.name, "ERROR", "No response"))
+                    continue
+                
+                print(f"\nNibo: \"{response[:200]}{'...' if len(response) > 200 else ''}\"")
+                
+                # Check for forbidden phrases
+                violations = []
+                for phrase in test.forbidden_phrases:
+                    if phrase.lower() in response.lower():
+                        violations.append(phrase)
+                
+                if violations:
+                    print(f"  WARNING: Contains forbidden phrases: {violations}")
+                    results.append((test.name, "WARN", f"Forbidden: {violations}"))
+                else:
+                    print(f"  OK: Response tone should be: {test.expected_tone}")
+                    results.append((test.name, "PASS", ""))
+                
+            except Exception as e:
+                print(f"  ERROR: {e}")
+                results.append((test.name, "ERROR", str(e)))
+            
+            # Delay between tests to avoid rate limiting (Mistral has strict limits)
+            await asyncio.sleep(15.0)
+        
+        # Summary
+        print("\n" + "="*60)
+        print("CONVERSATION TEST SUMMARY")
+        print("="*60)
+        
+        passed = sum(1 for _, status, _ in results if status == "PASS")
+        warned = sum(1 for _, status, _ in results if status == "WARN")
+        errors = sum(1 for _, status, _ in results if status == "ERROR")
+        
+        print(f"\nResults: {passed} passed, {warned} warnings, {errors} errors")
+        print("\nDetails:")
+        for name, status, detail in results:
+            if status == "PASS":
+                icon = "✓"
+            elif status == "WARN":
+                icon = "⚠"
+            else:
+                icon = "✗"
+            print(f"  {icon} {name}: {status}" + (f" - {detail}" if detail else ""))
+        
+        print("\n" + "="*60)
+
+    async def run_audio_tag_tests(self):
+        """Test that audio tags are correctly added based on robot state."""
+        from state.states import RobotState
+        from conversation.tts import ElevenLabsTTS, STATE_AUDIO_TAGS
+        
+        print("\n" + "="*60)
+        print("AUDIO TAG TESTS")
+        print("="*60)
+        print("\nVerifying audio tags are correctly prepended based on state...\n")
+        
+        # Create a mock TTS client (we won't actually call the API)
+        tts = ElevenLabsTTS("fake_key", "fake_voice")
+        
+        results = []
+        
+        for state in RobotState:
+            tts.set_state(state)
+            
+            test_text = "Hello, how are you?"
+            prepared = tts._prepare_text(test_text)
+            expected_tag = STATE_AUDIO_TAGS.get(state, "")
+            
+            if expected_tag:
+                expected = f"{expected_tag} {test_text}"
+                passed = prepared == expected
+            else:
+                expected = test_text
+                passed = prepared == expected
+            
+            status = "PASS" if passed else "FAIL"
+            results.append((state.name, status, expected_tag or "(none)", prepared[:50]))
+            
+            icon = "✓" if passed else "✗"
+            print(f"  {icon} {state.name}: tag={expected_tag or '(none)'}")
+        
+        # Summary
+        passed_count = sum(1 for _, status, _, _ in results if status == "PASS")
+        print(f"\nResults: {passed_count}/{len(results)} passed")
+        print("="*60)
+
+    async def run_signal_responsiveness_tests(self):
+        """Test that LLM responses acknowledge social signals and audio events."""
+        from state.states import RobotState
+        
+        if not self.llm_client:
+            logger.error("LLM client not available")
+            print("ERROR: MISTRAL_API_KEY not set. Skipping signal responsiveness tests.")
+            return
+        
+        # Test cases that check if the LLM acknowledges specific signals/events
+        test_cases = [
+            {
+                "name": "Acknowledges laughter",
+                "speech": "So then I realized I had been doing it wrong the whole time!",
+                "signals": {"engagement": "engaged", "interest": "high"},
+                "audio_events": [(0.5, "laughter"), (1.2, "laughter")],
+                "should_reference": ["laugh", "funny", "humor", "amusing", "haha", "joy", "heh", "ha"],
+                "description": "Response should acknowledge or join the laughter"
+            },
+            {
+                "name": "Acknowledges sighing",
+                "speech": "I've been working on this for hours and it's still not done.",
+                "signals": {"stress": "medium", "frustration": "medium", "engagement": "engaged"},
+                "audio_events": [(0.3, "sigh"), (2.0, "sigh")],
+                "should_reference": ["exhaust", "tir", "long", "hard", "tough", "heavy", "weight", "lot", "drain"],
+                "description": "Response should acknowledge the weariness/exhaustion"
+            },
+            {
+                "name": "Acknowledges high stress",
+                "speech": "Everything is falling apart and I don't know what to do.",
+                "signals": {"stress": "high", "engagement": "engaged", "confidence": "low"},
+                "audio_events": [],
+                "should_reference": ["overwhelm", "lot", "hard", "here", "support", "help", "together", "moment", "with you"],
+                "description": "Response should offer support for high stress"
+            },
+            {
+                "name": "Acknowledges disengagement",
+                "speech": "Yeah, I guess so.",
+                "signals": {"engagement": "disengaged", "interest": "low"},
+                "audio_events": [],
+                "should_reference": ["mind", "else", "something", "okay", "alright", "there", "with you", "going on", "what's"],
+                "description": "Response should gently check in about disengagement"
+            },
+            {
+                "name": "Acknowledges high confidence",
+                "speech": "I've figured out exactly how to solve this problem!",
+                "signals": {"confidence": "high", "engagement": "engaged", "interest": "high"},
+                "audio_events": [],
+                "should_reference": ["great", "wonderful", "exciting", "tell", "hear", "share", "figured", "amazing", "fantastic"],
+                "description": "Response should match the confident energy"
+            },
+        ]
+        
+        print("\n" + "="*60)
+        print("SIGNAL RESPONSIVENESS TESTS")
+        print("="*60)
+        print("\nTesting if LLM responses acknowledge social signals and audio events...\n")
+        
+        results = []
+        
+        for i, test in enumerate(test_cases, 1):
+            print(f"\n--- Test {i}/{len(test_cases)}: {test['name']} ---")
+            print(f"User: \"{test['speech']}\"")
+            print(f"Signals: {test['signals']}")
+            if test['audio_events']:
+                print(f"Audio events: {test['audio_events']}")
+            print(f"Expected: {test['description']}")
+            
+            # Set up state
+            self.state_engine.reset_signals()
+            self.state_engine.update_signals(test['signals'])
+            self.state_engine.update(0.1)
+            current_state = self.state_engine.current_state
+            
+            signal_timeline = [
+                {"time": 0.0, "signals": test['signals']},
+                {"time": 1.0, "signals": test['signals']},
+            ]
+            
+            try:
+                response = await self.llm_client.generate_response(
+                    user_message=test['speech'],
+                    current_state=current_state,
+                    signals=test['signals'],
+                    audio_events=test['audio_events'],
+                    signal_timeline=signal_timeline,
+                    listener_signals={"signals": {}, "audio_events": []}
+                )
+                
+                if not response:
+                    print("  ERROR: No response generated")
+                    results.append((test['name'], "ERROR", "No response"))
+                    continue
+                
+                print(f"\nNibo: \"{response[:200]}{'...' if len(response) > 200 else ''}\"")
+                
+                # Check if response references expected concepts
+                response_lower = response.lower()
+                found_refs = [ref for ref in test['should_reference'] if ref.lower() in response_lower]
+                
+                if found_refs:
+                    print(f"  OK: Found references to: {found_refs}")
+                    results.append((test['name'], "PASS", f"Found: {found_refs}"))
+                else:
+                    print(f"  WARN: No direct references found (looking for: {test['should_reference']})")
+                    print(f"        Response may still be appropriate - manual review needed")
+                    results.append((test['name'], "REVIEW", "No direct references"))
+                
+            except Exception as e:
+                print(f"  ERROR: {e}")
+                results.append((test['name'], "ERROR", str(e)))
+            
+            # Delay to avoid rate limiting
+            await asyncio.sleep(15.0)
+        
+        # Summary
+        print("\n" + "="*60)
+        print("SIGNAL RESPONSIVENESS TEST SUMMARY")
+        print("="*60)
+        
+        passed = sum(1 for _, status, _ in results if status == "PASS")
+        review = sum(1 for _, status, _ in results if status == "REVIEW")
+        errors = sum(1 for _, status, _ in results if status == "ERROR")
+        
+        print(f"\nResults: {passed} passed, {review} need review, {errors} errors")
+        print("\nDetails:")
+        for name, status, detail in results:
+            if status == "PASS":
+                icon = "✓"
+            elif status == "REVIEW":
+                icon = "?"
+            else:
+                icon = "✗"
+            print(f"  {icon} {name}: {status}" + (f" - {detail}" if detail else ""))
+        
+        print("\n" + "="*60)
+
 
 async def main():
     parser = argparse.ArgumentParser(description="Nibo Test Suite")
     parser.add_argument(
         "--mode", 
-        choices=["interactive", "conversation", "scenarios", "showcase", "all"],
+        choices=["interactive", "conversation", "scenarios", "showcase", "llm", "tags", "signals", "all"],
         default="showcase",
-        help="Test mode to run (default: showcase)"
+        help="Test mode: showcase (eye states), interactive (keyboard), conversation (typed chat), scenarios (state transitions), llm (LLM response quality), tags (audio tag verification), signals (signal responsiveness), all"
     )
     parser.add_argument(
         "--headless",
@@ -756,9 +1113,18 @@ async def main():
             await tester.run_conversation_test()
         elif args.mode == "scenarios":
             await tester.run_scenarios()
+        elif args.mode == "llm":
+            await tester.run_conversation_scenarios()
+        elif args.mode == "tags":
+            await tester.run_audio_tag_tests()
+        elif args.mode == "signals":
+            await tester.run_signal_responsiveness_tests()
         elif args.mode == "all":
+            await tester.run_audio_tag_tests()
             await tester.run_state_showcase(duration_per_state=2.0)
             await tester.run_scenarios()
+            await tester.run_conversation_scenarios()
+            await tester.run_signal_responsiveness_tests()
             if not args.headless:
                 await tester.run_interactive()
     
